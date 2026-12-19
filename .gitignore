@@ -1,0 +1,40 @@
+# Dependencies & build outputs
+node_modules/
+frontend/dist/
+frontend/tsconfig.tsbuildinfo
+*.tsbuildinfo
+backend/target/
+backend/.mvn/wrapper/maven-wrapper.jar
+
+# Python
+ai-service/venv/
+ai-service/.venv/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+ai-service/models_cache/
+ai-service/models/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_rsa*
+
+# Runtime storage, DB dumps & logs
+storage/uploads/
+storage/temp/
+storage/avatars/
+*.dump
+*.bak
+*.sqlite*
+*.db
+*.log
+
+# IDE & OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
