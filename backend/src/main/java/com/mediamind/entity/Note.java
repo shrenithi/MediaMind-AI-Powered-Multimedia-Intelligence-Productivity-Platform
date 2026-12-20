@@ -31,19 +31,19 @@ public class Note {
     @Column(nullable = false, length = 255)
     private String title;
 
-    @Column(name = "content_markdown", nullable = false, columnDefinition = "LONGTEXT")
+    @Column(name = "content_markdown", nullable = false, columnDefinition = "TEXT")
     private String contentMarkdown;
 
-    @Column(name = "topics_json", columnDefinition = "LONGTEXT")
+    @Column(name = "topics_json", columnDefinition = "TEXT")
     private String topicsJson;
 
-    @Column(name = "keywords_json", columnDefinition = "LONGTEXT")
+    @Column(name = "keywords_json", columnDefinition = "TEXT")
     private String keywordsJson;
 
-    @Column(name = "definitions_json", columnDefinition = "LONGTEXT")
+    @Column(name = "definitions_json", columnDefinition = "TEXT")
     private String definitionsJson;
 
-    @Column(name = "personal_notes", columnDefinition = "LONGTEXT")
+    @Column(name = "personal_notes", columnDefinition = "TEXT")
     private String personalNotes;
 
     @Column(name = "is_bookmarked", nullable = false)

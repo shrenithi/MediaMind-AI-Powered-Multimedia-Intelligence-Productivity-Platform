@@ -26,7 +26,7 @@ public class Transcript {
     @JoinColumn(name = "content_id", nullable = false, unique = true)
     private ContentSource content;
 
-    @Column(name = "full_text", nullable = false, columnDefinition = "LONGTEXT")
+    @Column(name = "full_text", nullable = false, columnDefinition = "TEXT")
     private String fullText;
 
     @Column(name = "detected_language", length = 32)

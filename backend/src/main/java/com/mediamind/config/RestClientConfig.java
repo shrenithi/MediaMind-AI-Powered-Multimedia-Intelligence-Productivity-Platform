@@ -13,8 +13,12 @@ public class RestClientConfig {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(properties.getAiService().getConnectTimeoutMs());
         factory.setReadTimeout(properties.getAiService().getReadTimeoutMs());
+        String baseUrl = properties.getAiService().getUrl();
+        if (baseUrl != null && !baseUrl.startsWith("http://") && !baseUrl.startsWith("https://")) {
+            baseUrl = "http://" + baseUrl;
+        }
         return RestClient.builder()
-                .baseUrl(properties.getAiService().getUrl())
+                .baseUrl(baseUrl)
                 .requestFactory(factory)
                 .defaultHeader("X-Internal-API-Key", properties.getAiService().getInternalKey())
                 .build();

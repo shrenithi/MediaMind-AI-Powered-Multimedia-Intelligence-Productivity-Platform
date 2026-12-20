@@ -27,7 +27,7 @@ public class QuizAttempt {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    @Column(name = "answers_json", nullable = false, columnDefinition = "LONGTEXT")
+    @Column(name = "answers_json", nullable = false, columnDefinition = "TEXT")
     private String answersJson;
 
     @Column(nullable = false)
@@ -39,7 +39,7 @@ public class QuizAttempt {
     @Column(nullable = false)
     private double percentage;
 
-    @Column(name = "weak_areas_json", columnDefinition = "LONGTEXT")
+    @Column(name = "weak_areas_json", columnDefinition = "TEXT")
     private String weakAreasJson;
 
     @Column(name = "completed_at", nullable = false)

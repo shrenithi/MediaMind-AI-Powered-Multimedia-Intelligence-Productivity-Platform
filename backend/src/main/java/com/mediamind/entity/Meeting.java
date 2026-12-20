@@ -36,22 +36,22 @@ public class Meeting {
     @Column(name = "meeting_date")
     private Instant meetingDate;
 
-    @Column(name = "participants_json", columnDefinition = "LONGTEXT")
+    @Column(name = "participants_json", columnDefinition = "TEXT")
     private String participantsJson;
 
-    @Column(name = "agenda_json", columnDefinition = "LONGTEXT")
+    @Column(name = "agenda_json", columnDefinition = "TEXT")
     private String agendaJson;
 
-    @Column(name = "discussion_points_json", columnDefinition = "LONGTEXT")
+    @Column(name = "discussion_points_json", columnDefinition = "TEXT")
     private String discussionPointsJson;
 
-    @Column(name = "conclusions_json", columnDefinition = "LONGTEXT")
+    @Column(name = "conclusions_json", columnDefinition = "TEXT")
     private String conclusionsJson;
 
-    @Column(name = "follow_ups_json", columnDefinition = "LONGTEXT")
+    @Column(name = "follow_ups_json", columnDefinition = "TEXT")
     private String followUpsJson;
 
-    @Column(name = "unresolved_questions_json", columnDefinition = "LONGTEXT")
+    @Column(name = "unresolved_questions_json", columnDefinition = "TEXT")
     private String unresolvedQuestionsJson;
 
     @OneToMany(mappedBy = "meeting", cascade = CascadeType.ALL, orphanRemoval = true)

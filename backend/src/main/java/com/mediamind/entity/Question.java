@@ -34,7 +34,7 @@ public class Question {
     @Column(name = "question_text", nullable = false, columnDefinition = "TEXT")
     private String questionText;
 
-    @Column(name = "options_json", columnDefinition = "LONGTEXT")
+    @Column(name = "options_json", columnDefinition = "TEXT")
     private String optionsJson;
 
     @Column(name = "correct_answer", nullable = false, columnDefinition = "TEXT")

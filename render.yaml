@@ -1,0 +1,74 @@
+databases:
+  - name: mediamind-db
+    databaseName: mediamind
+    user: mediamind
+    plan: free
+
+services:
+  - type: web
+    name: mediamind-ai-service
+    runtime: docker
+    rootDir: ai-service
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: WHISPER_MODEL
+        value: tiny
+      - key: WHISPER_DEVICE
+        value: cpu
+      - key: WHISPER_COMPUTE_TYPE
+        value: int8
+      - key: WHISPER_ENABLED
+        value: "true"
+      - key: AI_LLM_PROVIDER
+        value: local
+      - key: INTERNAL_API_KEY
+        generateValue: true
+
+  - type: web
+    name: mediamind-backend
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: DATABASE_URL
+        fromDatabase:
+          name: mediamind-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: AI_SERVICE_URL
+        fromService:
+          type: web
+          name: mediamind-ai-service
+          property: hostport
+      - key: AI_SERVICE_INTERNAL_KEY
+        fromService:
+          type: web
+          name: mediamind-ai-service
+          envVarKey: INTERNAL_API_KEY
+      - key: STORAGE_ROOT
+        value: /tmp/mediamind-storage
+      - key: MAX_UPLOAD_SIZE_MB
+        value: "50"
+      - key: CORS_ALLOWED_ORIGINS
+        value: https://mediamind-frontend.onrender.com
+
+  - type: web
+    name: mediamind-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_BASE_URL
+        value: https://mediamind-backend.onrender.com/api/v1

@@ -1,5 +1,9 @@
 import logging
-from fastapi import Depends, FastAPI, HTTPException
+import os
+import shutil
+import tempfile
+from typing import Optional
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 
 from app.config.settings import get_settings
@@ -65,6 +69,38 @@ def transcribe_endpoint(req: TranscribeFileRequest):
     except Exception as exc:
         logger.exception("Transcription error")
         raise HTTPException(status_code=500, detail=f"Transcription failed: {exc}")
+
+
+@app.post(
+    "/api/internal/transcribe-upload",
+    response_model=TranscribeResponse,
+    dependencies=[Depends(verify_internal_key)],
+)
+def transcribe_upload_endpoint(
+    file: UploadFile = File(...),
+    source_type: str = Form("AUDIO"),
+    language: Optional[str] = Form(None),
+):
+    suffix = os.path.splitext(file.filename or "upload.wav")[1] or ".wav"
+    fd, temp_path = tempfile.mkstemp(suffix=suffix, prefix="mm_upload_")
+    os.close(fd)
+    try:
+        with open(temp_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+        return transcribe_media_file(temp_path, source_type, language)
+    except Exception as exc:
+        logger.exception("Multipart transcription error")
+        raise HTTPException(status_code=500, detail=f"Transcription failed: {exc}")
+    finally:
+        try:
+            file.file.close()
+        except Exception:
+            pass
+        if os.path.exists(temp_path):
+            try:
+                os.remove(temp_path)
+            except OSError:
+                pass
 
 
 @app.post(

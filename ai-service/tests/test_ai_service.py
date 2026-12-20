@@ -176,3 +176,53 @@ def test_youtube_fallback_transcript():
     assert data["video_id"] == "dQw4w9WgXcQ"
     assert len(data["segments"]) == 2
     assert data["segments"][0]["start_seconds"] == 0.0
+
+
+def test_transcribe_upload_requires_internal_key_and_processes_multipart(monkeypatch):
+    # Without key -> 401
+    unauth = client.post(
+        "/api/internal/transcribe-upload",
+        files={"file": ("sample.wav", b"RIFF0000WAVEfmt ", "audio/wav")},
+        data={"source_type": "AUDIO"},
+    )
+    assert unauth.status_code == 401
+
+    observed = {}
+
+    def fake_transcribe(path: str, source_type: str, language: str | None = None):
+        observed["exists_during_call"] = os.path.exists(path)
+        observed["size"] = os.path.getsize(path)
+        observed["source_type"] = source_type
+        observed["language"] = language
+        return {
+            "full_text": "Multipart transcription works.",
+            "detected_language": "en",
+            "duration_seconds": 1.2,
+            "word_count": 3,
+            "provider": "faster-whisper-tiny",
+            "segments": [
+                {
+                    "segment_index": 0,
+                    "start_seconds": 0.0,
+                    "end_seconds": 1.2,
+                    "text": "Multipart transcription works.",
+                    "speaker_label": None,
+                }
+            ],
+        }
+
+    import main as main_module
+    monkeypatch.setattr(main_module, "transcribe_media_file", fake_transcribe)
+
+    res = client.post(
+        "/api/internal/transcribe-upload",
+        headers=HEADERS,
+        files={"file": ("sample.wav", b"RIFF0000WAVEfmt ", "audio/wav")},
+        data={"source_type": "AUDIO", "language": "en"},
+    )
+    assert res.status_code == 200
+    assert observed["exists_during_call"] is True
+    assert observed["size"] == 16
+    assert observed["source_type"] == "AUDIO"
+    assert observed["language"] == "en"
+    assert res.json()["full_text"] == "Multipart transcription works."

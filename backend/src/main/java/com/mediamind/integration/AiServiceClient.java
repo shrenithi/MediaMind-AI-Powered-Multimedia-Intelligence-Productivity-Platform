@@ -3,9 +3,14 @@ package com.mediamind.integration;
 import com.mediamind.integration.AiDtos.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
+
+import java.nio.file.Path;
 
 @Slf4j
 @Component
@@ -32,6 +37,21 @@ public class AiServiceClient {
                 .uri("/api/internal/transcribe")
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(request)
+                .retrieve()
+                .body(TranscribeResponse.class);
+    }
+
+    public TranscribeResponse transcribeUpload(Path filePath, String sourceType, String language) {
+        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+        body.add("file", new FileSystemResource(filePath));
+        body.add("source_type", sourceType);
+        if (language != null && !language.isBlank()) {
+            body.add("language", language);
+        }
+        return aiServiceRestClient.post()
+                .uri("/api/internal/transcribe-upload")
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(body)
                 .retrieve()
                 .body(TranscribeResponse.class);
     }

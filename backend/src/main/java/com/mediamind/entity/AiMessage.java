@@ -26,10 +26,10 @@ public class AiMessage {
     @Column(nullable = false, length = 20)
     private String role;
 
-    @Column(name = "message_text", nullable = false, columnDefinition = "LONGTEXT")
+    @Column(name = "message_text", nullable = false, columnDefinition = "TEXT")
     private String messageText;
 
-    @Column(name = "citations_json", columnDefinition = "LONGTEXT")
+    @Column(name = "citations_json", columnDefinition = "TEXT")
     private String citationsJson;
 
     @Column(nullable = false)

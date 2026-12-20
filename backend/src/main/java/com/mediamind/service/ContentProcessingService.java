@@ -61,13 +61,12 @@ public class ContentProcessingService {
             } else {
                 UploadedFile uf = uploadedFileRepository.findByContentId(contentId)
                         .orElseThrow(() -> new IllegalStateException("Uploaded file record missing"));
-                String absPath = storageService.resolvePath(uf.getStoragePath()).toAbsolutePath().toString();
+                java.nio.file.Path absPath = storageService.resolvePath(uf.getStoragePath()).toAbsolutePath();
                 updateStage(contentId, jobId, ProcessingStatus.PROCESSING, 30, "Extracting audio & running Whisper transcription");
-                transcriptResp = aiServiceClient.transcribeFile(
-                        TranscribeFileRequest.builder()
-                                .filePath(absPath)
-                                .sourceType(content.getSourceType() == SourceType.VIDEO ? "VIDEO" : "AUDIO")
-                                .build()
+                transcriptResp = aiServiceClient.transcribeUpload(
+                        absPath,
+                        content.getSourceType() == SourceType.VIDEO ? "VIDEO" : "AUDIO",
+                        null
                 );
             }
 

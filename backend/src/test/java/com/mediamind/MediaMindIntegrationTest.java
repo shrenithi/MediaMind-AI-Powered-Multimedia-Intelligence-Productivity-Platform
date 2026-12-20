@@ -54,6 +54,7 @@ class MediaMindIntegrationTest {
                 new TranscriptSegmentDto(1, 9.0, 18.5, "Bob will finalize the tests.", "Alice")
         ));
         when(aiServiceClient.transcribeFile(any())).thenReturn(tr);
+        when(aiServiceClient.transcribeUpload(any(), any(), any())).thenReturn(tr);
 
         SummarizeResponse sr = new SummarizeResponse();
         sr.setTitle("Sprint Sync — Detailed Summary");

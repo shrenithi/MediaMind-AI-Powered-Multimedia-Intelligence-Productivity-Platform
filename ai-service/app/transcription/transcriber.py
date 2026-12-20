@@ -1,3 +1,4 @@
+import gc
 import logging
 import os
 import re
@@ -41,6 +42,8 @@ def get_whisper_model() -> WhisperModel:
                     settings.whisper_model,
                     device=settings.whisper_device,
                     compute_type=settings.whisper_compute_type,
+                    cpu_threads=2,
+                    num_workers=1,
                 )
     return _whisper_model
 
@@ -123,6 +126,7 @@ def transcribe_media_file(
                     os.remove(p)
             except OSError:
                 pass
+        gc.collect()
 
 
 def extract_youtube_video_id(url: str) -> str:

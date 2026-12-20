@@ -36,22 +36,22 @@ public class Summary {
     @Column(nullable = false, length = 255)
     private String title;
 
-    @Column(name = "content_markdown", nullable = false, columnDefinition = "LONGTEXT")
+    @Column(name = "content_markdown", nullable = false, columnDefinition = "TEXT")
     private String contentMarkdown;
 
-    @Column(name = "main_ideas_json", columnDefinition = "LONGTEXT")
+    @Column(name = "main_ideas_json", columnDefinition = "TEXT")
     private String mainIdeasJson;
 
-    @Column(name = "key_decisions_json", columnDefinition = "LONGTEXT")
+    @Column(name = "key_decisions_json", columnDefinition = "TEXT")
     private String keyDecisionsJson;
 
-    @Column(name = "definitions_json", columnDefinition = "LONGTEXT")
+    @Column(name = "definitions_json", columnDefinition = "TEXT")
     private String definitionsJson;
 
-    @Column(name = "examples_json", columnDefinition = "LONGTEXT")
+    @Column(name = "examples_json", columnDefinition = "TEXT")
     private String examplesJson;
 
-    @Column(name = "conclusions_json", columnDefinition = "LONGTEXT")
+    @Column(name = "conclusions_json", columnDefinition = "TEXT")
     private String conclusionsJson;
 
     @Column(name = "is_edited", nullable = false)
