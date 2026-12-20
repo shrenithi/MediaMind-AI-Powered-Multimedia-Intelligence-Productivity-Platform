@@ -24,3 +24,32 @@
 .flashcard-back {
   transform: rotateY(180deg);
 }
+
+@keyframes studioWaveBar {
+  0%, 100% {
+    transform: scaleY(0.32);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes studioRibbonShift {
+  0%, 100% {
+    transform: translateX(0px);
+  }
+  50% {
+    transform: translateX(-18px);
+  }
+}
+
+.animate-studio-bar {
+  transform-origin: center;
+  animation: studioWaveBar 1.35s ease-in-out infinite;
+}
+
+.animate-studio-ribbon {
+  animation: studioRibbonShift 10s ease-in-out infinite;
+}

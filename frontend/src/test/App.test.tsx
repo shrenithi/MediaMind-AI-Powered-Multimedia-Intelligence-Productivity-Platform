@@ -8,6 +8,7 @@ import { AuthProvider } from '../context/AuthContext';
 import { LoginPage } from '../pages/LoginPage';
 import { RegisterPage } from '../pages/RegisterPage';
 import { UploadPage } from '../pages/UploadPage';
+import { buildSmartChapters } from '../utils/chapters';
 import * as apiModule from '../services/mediamindApi';
 
 function wrapWithProviders(ui: React.ReactElement, initialRoute = '/') {
@@ -74,12 +75,59 @@ describe('MediaMind Frontend Core Flows', () => {
     expect(screen.getByText(/at least 8 characters/i)).toBeInTheDocument();
   });
 
-  it('allows switching between File and YouTube modes on UploadPage', async () => {
+  it('allows switching between File and YouTube modes on UploadPage and validates inputs', async () => {
     vi.spyOn(apiModule.contentService, 'folders').mockResolvedValue([]);
     wrapWithProviders(<UploadPage />, '/upload');
 
+    expect(screen.getByRole('heading', { level: 1, name: /Turn every recording/i })).toBeInTheDocument();
     expect(screen.getByText(/Drag and drop your media file here/i)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /YouTube Link/i }));
+    expect(screen.getByRole('img', { name: /Audio waveform visualization/i })).toBeInTheDocument();
+    expect(screen.getByText('Uploading')).toBeInTheDocument();
+    expect(screen.getByText('Transcribing')).toBeInTheDocument();
+    expect(screen.getByText('Summarizing')).toBeInTheDocument();
+    expect(screen.getByText('Extracting Insights')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('tab', { name: /YouTube Link/i }));
     expect(screen.getByPlaceholderText(/youtube\.com\/watch/i)).toBeInTheDocument();
+  });
+
+  it('derives smart chapters strictly from transcript segments and topics', () => {
+    const chapters = buildSmartChapters(
+      {
+        id: 1,
+        contentId: 1,
+        fullText: 'First segment. Second segment. Third segment. Fourth segment. Fifth segment.',
+        wordCount: 10,
+        speakers: [],
+        segments: [
+          { id: 1, segmentIndex: 0, startSeconds: 0, endSeconds: 10, text: 'First segment about architecture.', highlighted: false },
+          { id: 2, segmentIndex: 1, startSeconds: 10, endSeconds: 20, text: 'Second segment about databases.', highlighted: false },
+          { id: 3, segmentIndex: 2, startSeconds: 20, endSeconds: 30, text: 'Third segment about caching.', highlighted: false },
+          { id: 4, segmentIndex: 3, startSeconds: 30, endSeconds: 40, text: 'Fourth segment about scaling.', highlighted: false },
+          { id: 5, segmentIndex: 4, startSeconds: 40, endSeconds: 50, text: 'Fifth segment about deployment.', highlighted: false },
+        ],
+        createdAt: new Date().toISOString(),
+      },
+      [
+        {
+          id: 1,
+          contentId: 1,
+          title: 'Notes',
+          contentMarkdown: '# Notes',
+          topics: ['Architecture & Storage', 'Scaling & Deployment'],
+          keywords: [],
+          definitions: [],
+          bookmarked: false,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      ]
+    );
+
+    expect(chapters.length).toBe(2);
+    expect(chapters[0].title).toBe('Architecture & Storage');
+    expect(chapters[0].startSeconds).toBe(0);
+    expect(chapters[1].title).toBe('Scaling & Deployment');
+    expect(chapters[1].startSeconds).toBe(30);
   });
 });
