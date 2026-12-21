@@ -130,4 +130,53 @@ describe('MediaMind Frontend Core Flows', () => {
     expect(chapters[1].title).toBe('Scaling & Deployment');
     expect(chapters[1].startSeconds).toBe(30);
   });
+
+  it('guides user to paste transcript or upload media instead of blind retrying blocked YouTube errors', async () => {
+    vi.spyOn(apiModule.contentService, 'folders').mockResolvedValue([]);
+    vi.spyOn(apiModule.contentService, 'submitYoutube').mockResolvedValue({
+      id: 99,
+      title: 'Blocked Video',
+      sourceType: 'YOUTUBE',
+      category: 'LECTURE',
+      status: 'FAILED',
+      favorite: false,
+      archived: false,
+      tags: [],
+      errorMessage: "YouTube blocked automated caption retrieval from this server's cloud IP. Please paste the video's transcript manually in the Manual Transcript Fallback field and retry.",
+      latestJob: { id: 1, jobType: 'YOUTUBE_PIPELINE', status: 'FAILED', progressPercent: 25, currentStage: 'Failed', attempts: 1, createdAt: new Date().toISOString() },
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    const retrySpy = vi.spyOn(apiModule.contentService, 'retry').mockResolvedValue({
+      id: 99,
+      title: 'Blocked Video',
+      sourceType: 'YOUTUBE',
+      category: 'LECTURE',
+      status: 'QUEUED',
+      favorite: false,
+      archived: false,
+      tags: [],
+      latestJob: { id: 2, jobType: 'YOUTUBE_PIPELINE', status: 'QUEUED', progressPercent: 5, currentStage: 'Retry queued', attempts: 2, createdAt: new Date().toISOString() },
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+
+    wrapWithProviders(<UploadPage />, '/upload');
+    await userEvent.click(screen.getByRole('tab', { name: /YouTube Link/i }));
+    await userEvent.type(screen.getByPlaceholderText(/youtube\.com\/watch/i), 'https://www.youtube.com/watch?v=Ol1yCwCsFco');
+    await userEvent.click(screen.getByRole('button', { name: /Generate Insights/i }));
+
+    await waitFor(() => expect(screen.getByText(/Automated YouTube Captions Blocked/i)).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: /Retry Processing/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Upload Audio\/Video/i })).toBeInTheDocument();
+
+    const pasteBtn = screen.getByRole('button', { name: /Paste Transcript & Process/i });
+    expect(pasteBtn).toBeDisabled();
+
+    await userEvent.type(screen.getByLabelText(/Paste Transcript or Subtitle File/i), 'Manual caption line one.');
+    expect(pasteBtn).toBeEnabled();
+    await userEvent.click(pasteBtn);
+
+    await waitFor(() => expect(retrySpy).toHaveBeenCalledWith(99, 'Manual caption line one.'));
+  });
 });

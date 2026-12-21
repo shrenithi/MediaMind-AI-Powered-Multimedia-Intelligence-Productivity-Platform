@@ -274,6 +274,85 @@ class MediaMindIntegrationTest {
         assertThat(errorMessage).isEqualTo("This media file does not contain an audio track to transcribe.");
     }
 
+    @Test
+    void youtubeIpBlockRetryRequiresTranscriptOrRejectsBlindRetry() throws Exception {
+        String token = registerAndGetToken("YT Retry QA", "ytretry@mediamind.test", "StrongPass123!");
+
+        byte[] errBody = "{\"detail\":\"YouTube blocked automated caption retrieval from this server's cloud IP. Please paste the video's transcript manually in the Manual Transcript Fallback field and retry.\"}".getBytes(StandardCharsets.UTF_8);
+        when(aiServiceClient.processYoutube(any()))
+                .thenThrow(HttpClientErrorException.create(
+                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Unprocessable Entity",
+                        HttpHeaders.EMPTY,
+                        errBody,
+                        StandardCharsets.UTF_8
+                ))
+                .thenAnswer(inv -> {
+                    TranscribeResponse tr = new TranscribeResponse();
+                    tr.setFullText("Manual fallback transcript processed successfully.");
+                    tr.setDetectedLanguage("en");
+                    tr.setDurationSeconds(10.0);
+                    tr.setWordCount(5);
+                    tr.setProvider("user-provided-transcript");
+                    tr.setSegments(List.of(new TranscriptSegmentDto(0, 0.0, 10.0, "Manual fallback transcript processed successfully.", null)));
+                    return tr;
+                });
+
+        MvcResult submitRes = mockMvc.perform(post("/api/v1/contents/youtube")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "Blocked YT Video",
+                                "sourceUrl", "https://www.youtube.com/watch?v=Ol1yCwCsFco",
+                                "category", "LECTURE"
+                        ))))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        long contentId = objectMapper.readTree(submitRes.getResponse().getContentAsString())
+                .path("data").path("id").asLong();
+
+        String status = "QUEUED";
+        for (int i = 0; i < 30; i++) {
+            MvcResult poll = mockMvc.perform(get("/api/v1/contents/" + contentId)
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            status = objectMapper.readTree(poll.getResponse().getContentAsString()).path("data").path("status").asText();
+            if ("FAILED".equals(status) || "COMPLETED".equals(status)) break;
+            Thread.sleep(100);
+        }
+        assertThat(status).isEqualTo("FAILED");
+
+        // Blind retry without fallback transcript must be rejected (400 Bad Request)
+        mockMvc.perform(post("/api/v1/contents/" + contentId + "/retry")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("cloud IP")));
+
+        // Retry WITH fallback transcript succeeds
+        mockMvc.perform(post("/api/v1/contents/" + contentId + "/retry")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "fallbackTranscriptText", "Manual fallback transcript processed successfully."
+                        ))))
+                .andExpect(status().isOk());
+
+        for (int i = 0; i < 30; i++) {
+            MvcResult poll = mockMvc.perform(get("/api/v1/contents/" + contentId)
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            status = objectMapper.readTree(poll.getResponse().getContentAsString()).path("data").path("status").asText();
+            if ("COMPLETED".equals(status) || "FAILED".equals(status)) break;
+            Thread.sleep(100);
+        }
+        assertThat(status).isEqualTo("COMPLETED");
+    }
+
     private String registerAndGetToken(String name, String email, String password) throws Exception {
         MvcResult res = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)

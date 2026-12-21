@@ -213,6 +213,18 @@ public class ContentService {
     @Transactional
     public ContentDto retryProcessing(Long userId, Long contentId, String fallbackTranscriptText) {
         ContentSource content = getOwnedContent(userId, contentId);
+        boolean hasFallback = fallbackTranscriptText != null && !fallbackTranscriptText.isBlank();
+        if (content.getSourceType() == SourceType.YOUTUBE
+                && content.getStatus() == ProcessingStatus.FAILED
+                && !hasFallback
+                && isPermanentYoutubeCaptionBlock(content.getErrorMessage())) {
+            throw new BadRequestException(
+                    "YouTube blocked automated caption retrieval from this server's cloud IP. " +
+                    "Retrying the URL alone will fail again. Please paste a transcript (or upload .SRT/.VTT/.TXT) " +
+                    "or upload an audio/video file instead."
+            );
+        }
+
         int prevAttempts = jobRepository.findTopByContentIdOrderByCreatedAtDesc(contentId)
                 .map(ProcessingJob::getAttempts)
                 .orElse(0);
@@ -389,6 +401,17 @@ public class ContentService {
                 .createdAt(c.getCreatedAt())
                 .updatedAt(c.getUpdatedAt())
                 .build();
+    }
+
+    private boolean isPermanentYoutubeCaptionBlock(String errorMessage) {
+        if (errorMessage == null || errorMessage.isBlank()) {
+            return false;
+        }
+        String lower = errorMessage.toLowerCase(Locale.ROOT);
+        return lower.contains("blocked automated caption")
+                || lower.contains("cloud ip")
+                || lower.contains("blocking requests from your ip")
+                || lower.contains("captions are unavailable");
     }
 
     private ProcessingJobDto toJobDto(ProcessingJob job) {

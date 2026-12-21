@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { contentService } from '../services/mediamindApi';
 import { getApiErrorMessage } from '../services/api';
+import { isYoutubeBlockedError, YoutubeFallbackPanel } from '../components/YoutubeFallbackPanel';
 import type { ContentCategory, ContentItem, SourceType } from '../types';
 
 const ALLOWED_EXTENSIONS = ['.mp3', '.wav', '.m4a', '.ogg', '.mp4', '.mov', '.webm'];
@@ -193,14 +194,20 @@ export const UploadPage: React.FC = () => {
     }
   };
 
-  const handleRetry = async () => {
+  const handleRetry = async (transcriptOverride?: string) => {
     if (!createdItem) return;
     setError('');
+    const effectiveFallback = (transcriptOverride ?? fallbackTranscript).trim() || undefined;
+    if (transcriptOverride !== undefined) {
+      setFallbackTranscript(transcriptOverride);
+    }
     try {
-      const res = await contentService.retry(createdItem.id, fallbackTranscript.trim() || undefined);
+      const res = await contentService.retry(createdItem.id, effectiveFallback);
       setCreatedItem(res);
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Retry failed.'));
+      const msg = getApiErrorMessage(err, 'Retry failed.');
+      setError(msg);
+      throw new Error(msg);
     }
   };
 
@@ -702,7 +709,7 @@ export const UploadPage: React.FC = () => {
           )}
 
           {(createdItem?.status === 'COMPLETED' || createdItem?.status === 'FAILED') && (
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <div className="space-y-3 pt-1">
               {createdItem.status === 'COMPLETED' && (
                 <button
                   type="button"
@@ -712,10 +719,25 @@ export const UploadPage: React.FC = () => {
                   <CheckCircle2 className="h-4 w-4" /> Open Intelligence Workspace
                 </button>
               )}
-              {createdItem.status === 'FAILED' && (
+              {createdItem.status === 'FAILED' && isYoutubeBlockedError(createdItem) && (
+                <YoutubeFallbackPanel
+                  initialText={fallbackTranscript}
+                  onSubmitTranscript={async (text) => {
+                    await handleRetry(text);
+                  }}
+                  onSwitchToUpload={() => {
+                    setMode('file');
+                    setCreatedItem(null);
+                    setError('');
+                    setShowAdvanced(false);
+                  }}
+                  variant="studio"
+                />
+              )}
+              {createdItem.status === 'FAILED' && !isYoutubeBlockedError(createdItem) && (
                 <button
                   type="button"
-                  onClick={handleRetry}
+                  onClick={() => handleRetry().catch(() => {})}
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#e08a56] hover:bg-[#ea9866] text-[#0b0d0e] text-xs font-semibold transition-colors"
                 >
                   <RefreshCw className="h-4 w-4" /> Retry Processing

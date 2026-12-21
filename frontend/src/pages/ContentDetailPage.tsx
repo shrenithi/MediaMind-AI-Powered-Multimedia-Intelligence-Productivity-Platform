@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -33,6 +33,7 @@ import { NotesTab } from '../components/content/NotesTab';
 import { AiAssistantTab } from '../components/content/AiAssistantTab';
 import { FlashcardsTab, QuizTab } from '../components/content/QuizFlashcardsTabs';
 import { ActionItemsTab } from '../components/content/ActionItemsTab';
+import { isYoutubeBlockedError, YoutubeFallbackPanel } from '../components/YoutubeFallbackPanel';
 import { ChaptersPanel } from '../components/content/ChaptersPanel';
 
 const PRIMARY_TABS = [
@@ -53,6 +54,7 @@ type CompanionTabId = 'chapters' | 'transcript' | 'assistant';
 export const ContentDetailPage: React.FC = () => {
   const { id } = useParams();
   const contentId = Number(id);
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
 
@@ -232,7 +234,7 @@ export const ContentDetailPage: React.FC = () => {
               {content.favorite ? 'Favorited' : 'Favorite'}
             </button>
 
-            {content.status === 'FAILED' && (
+            {content.status === 'FAILED' && !isYoutubeBlockedError(content) && (
               <button
                 type="button"
                 onClick={async () => {
@@ -457,6 +459,16 @@ export const ContentDetailPage: React.FC = () => {
                       />
                     </div>
                     {content.errorMessage && <p className="text-xs text-rose-500">{content.errorMessage}</p>}
+                    {isYoutubeBlockedError(content) && (
+                      <YoutubeFallbackPanel
+                        variant="card"
+                        onSubmitTranscript={async (text) => {
+                          await contentService.retry(content.id, text);
+                          queryClient.invalidateQueries({ queryKey: ['content', contentId] });
+                        }}
+                        onSwitchToUpload={() => navigate('/upload')}
+                      />
+                    )}
                   </div>
                 )}
               </div>
