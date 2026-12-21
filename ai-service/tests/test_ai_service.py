@@ -226,3 +226,80 @@ def test_transcribe_upload_requires_internal_key_and_processes_multipart(monkeyp
     assert observed["source_type"] == "AUDIO"
     assert observed["language"] == "en"
     assert res.json()["full_text"] == "Multipart transcription works."
+
+
+def test_real_mp4_ffmpeg_and_whisper_transcription_and_silent_video_failure():
+    import subprocess
+    from app.audio_processing.processor import get_ffmpeg_executable
+
+    ffmpeg = get_ffmpeg_executable()
+    with tempfile.TemporaryDirectory() as tmp:
+        raw_wav = os.path.join(tmp, "speech.wav")
+        mp4_path = os.path.join(tmp, "clip.mp4")
+        silent_mp4 = os.path.join(tmp, "silent.mp4")
+
+        # Synthesize a 1.5s audible tone + verify full FFmpeg -> float32 -> faster-whisper pipeline without PyAV open()
+        sample_rate = 16000
+        with wave.open(raw_wav, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(sample_rate)
+            for i in range(int(sample_rate * 1.5)):
+                val = int(10000 * math.sin(2 * math.pi * 440.0 * i / sample_rate))
+                wf.writeframes(struct.pack("<h", val))
+
+        subprocess.run(
+            [ffmpeg, "-y", "-f", "lavfi", "-i", "color=c=black:s=160x90:r=5", "-i", raw_wav,
+             "-c:v", "libx264", "-c:a", "aac", "-shortest", mp4_path],
+            check=True, capture_output=True,
+        )
+        subprocess.run(
+            [ffmpeg, "-y", "-f", "lavfi", "-i", "color=c=black:s=160x90:r=5", "-t", "1",
+             "-c:v", "libx264", silent_mp4],
+            check=True, capture_output=True,
+        )
+
+        with open(mp4_path, "rb") as f:
+            ok_res = client.post(
+                "/api/internal/transcribe-upload",
+                headers=HEADERS,
+                files={"file": ("clip.mp4", f, "video/mp4")},
+                data={"source_type": "VIDEO"},
+            )
+        assert ok_res.status_code == 200
+        body = ok_res.json()
+        assert body["duration_seconds"] >= 1.0
+        assert body["provider"].startswith("faster-whisper")
+
+        with open(silent_mp4, "rb") as f:
+            fail_res = client.post(
+                "/api/internal/transcribe-upload",
+                headers=HEADERS,
+                files={"file": ("silent.mp4", f, "video/mp4")},
+                data={"source_type": "VIDEO"},
+            )
+        assert fail_res.status_code == 422
+        assert "does not contain an audio track" in fail_res.json()["detail"]
+
+
+def test_youtube_ip_blocked_returns_clean_422_message(monkeypatch):
+    import app.transcription.transcriber as tr_mod
+
+    class IpBlocked(Exception):
+        pass
+
+    class FakeApi:
+        def fetch(self, video_id):
+            raise IpBlocked("YouTube is blocking requests from your IP (cloud provider)")
+
+    monkeypatch.setattr(tr_mod, "YouTubeTranscriptApi", lambda: FakeApi())
+
+    res = client.post(
+        "/api/internal/youtube-transcript",
+        headers=HEADERS,
+        json={"url": "https://www.youtube.com/watch?v=Ol1yCwCsFco"},
+    )
+    assert res.status_code == 422
+    detail = res.json()["detail"]
+    assert "cloud IP" in detail
+    assert "Manual Transcript Fallback" in detail

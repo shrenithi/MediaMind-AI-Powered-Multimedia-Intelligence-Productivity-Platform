@@ -66,6 +66,8 @@ def transcribe_endpoint(req: TranscribeFileRequest):
         return transcribe_media_file(req.file_path, req.source_type, req.language)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     except Exception as exc:
         logger.exception("Transcription error")
         raise HTTPException(status_code=500, detail=f"Transcription failed: {exc}")
@@ -88,6 +90,8 @@ def transcribe_upload_endpoint(
         with open(temp_path, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
         return transcribe_media_file(temp_path, source_type, language)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     except Exception as exc:
         logger.exception("Multipart transcription error")
         raise HTTPException(status_code=500, detail=f"Transcription failed: {exc}")

@@ -16,8 +16,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.client.HttpClientErrorException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -222,6 +227,51 @@ class MediaMindIntegrationTest {
         mockMvc.perform(get("/api/v1/exports/summaries/" + summaryId + "/pdf")
                         .header("Authorization", "Bearer " + tokenB))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void videoUploadFailureExtractsCleanAiServiceDetail() throws Exception {
+        String token = registerAndGetToken("Video QA", "videoqa@mediamind.test", "StrongPass123!");
+
+        byte[] errBody = "{\"detail\":\"This media file does not contain an audio track to transcribe.\"}".getBytes(StandardCharsets.UTF_8);
+        when(aiServiceClient.transcribeUpload(any(), any(), any()))
+                .thenThrow(HttpClientErrorException.create(
+                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Unprocessable Entity",
+                        HttpHeaders.EMPTY,
+                        errBody,
+                        StandardCharsets.UTF_8
+                ));
+
+        MockMultipartFile mp4File = new MockMultipartFile("file", "silent.mp4", "video/mp4", new byte[]{0, 0, 0, 24, 102, 116, 121, 112});
+        MvcResult uploadRes = mockMvc.perform(multipart("/api/v1/contents/upload")
+                        .file(mp4File)
+                        .param("title", "Silent Screen Recording")
+                        .param("sourceType", "VIDEO")
+                        .param("category", "OTHER")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        long contentId = objectMapper.readTree(uploadRes.getResponse().getContentAsString())
+                .path("data").path("id").asLong();
+
+        String status = "QUEUED";
+        String errorMessage = "";
+        for (int i = 0; i < 30; i++) {
+            MvcResult poll = mockMvc.perform(get("/api/v1/contents/" + contentId)
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            JsonNode data = objectMapper.readTree(poll.getResponse().getContentAsString()).path("data");
+            status = data.path("status").asText();
+            errorMessage = data.path("errorMessage").asText();
+            if ("FAILED".equals(status) || "COMPLETED".equals(status)) break;
+            Thread.sleep(100);
+        }
+
+        assertThat(status).isEqualTo("FAILED");
+        assertThat(errorMessage).isEqualTo("This media file does not contain an audio track to transcribe.");
     }
 
     private String registerAndGetToken(String name, String email, String password) throws Exception {

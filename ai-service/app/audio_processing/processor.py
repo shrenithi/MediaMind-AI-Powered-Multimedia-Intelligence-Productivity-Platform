@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import List, Tuple
 
 import imageio_ffmpeg
+import numpy as np
 
 logger = logging.getLogger(__name__)
 
@@ -67,8 +68,28 @@ def convert_to_16khz_mono_wav(input_path: str, output_wav_path: str) -> str:
     ]
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
     if proc.returncode != 0 or not os.path.exists(output_wav_path):
-        raise RuntimeError(f"FFmpeg audio normalization failed: {proc.stderr[-500:] if proc.stderr else 'unknown error'}")
+        stderr = proc.stderr or ""
+        if "does not contain any stream" in stderr.lower():
+            raise ValueError("This media file does not contain an audio track to transcribe.")
+        raise RuntimeError(f"FFmpeg audio normalization failed: {stderr[-500:] if stderr else 'unknown error'}")
     return output_wav_path
+
+
+def load_16khz_mono_wav_as_float32(wav_path: str) -> np.ndarray:
+    """Loads a 16kHz 16-bit mono PCM WAV directly into float32 samples in [-1.0, 1.0].
+
+    Passing normalized PCM samples directly avoids faster-whisper's PyAV file-decoding path
+    and prevents av.open(metadata_errors=...) compatibility errors across PyAV versions.
+    """
+    with wave.open(wav_path, "rb") as wf:
+        if wf.getnchannels() != 1 or wf.getsampwidth() != 2 or wf.getframerate() != 16000:
+            raise ValueError(
+                f"Expected 16kHz 16-bit mono WAV, got {wf.getframerate()}Hz/{wf.getsampwidth() * 8}-bit/{wf.getnchannels()}ch"
+            )
+        raw_frames = wf.readframes(wf.getnframes())
+    if not raw_frames:
+        return np.zeros(0, dtype=np.float32)
+    return np.frombuffer(raw_frames, dtype=np.int16).astype(np.float32) / 32768.0
 
 
 def split_wav_into_chunks(wav_path: str, chunk_seconds: int = 600) -> List[Tuple[str, float]]:

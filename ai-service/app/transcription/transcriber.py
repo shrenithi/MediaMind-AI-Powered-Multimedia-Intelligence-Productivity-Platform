@@ -13,6 +13,7 @@ from youtube_transcript_api import YouTubeTranscriptApi
 
 from app.audio_processing.processor import (
     convert_to_16khz_mono_wav,
+    load_16khz_mono_wav_as_float32,
     probe_duration_seconds,
     split_wav_into_chunks,
 )
@@ -85,8 +86,11 @@ def transcribe_media_file(
         seg_idx = 0
 
         for chunk_path, offset in chunks:
+            audio_samples = load_16khz_mono_wav_as_float32(chunk_path)
+            if audio_samples.size == 0:
+                continue
             raw_segments, info = model.transcribe(
-                chunk_path,
+                audio_samples,
                 language=language,
                 beam_size=1,
                 vad_filter=False,
@@ -278,6 +282,18 @@ def process_youtube_source(url: str, fallback_transcript_text: Optional[str] = N
             segments=segments,
         )
     except Exception as exc:
+        err_str = str(exc)
+        err_type = type(exc).__name__
+        if (
+            "IpBlocked" in err_type
+            or "RequestBlocked" in err_type
+            or "blocking requests from your IP" in err_str
+            or "cloud provider" in err_str.lower()
+        ):
+            raise ValueError(
+                "YouTube blocked automated caption retrieval from this server's cloud IP. "
+                "Please paste the video's transcript manually in the Manual Transcript Fallback field and retry."
+            )
         raise ValueError(
             f"Captions are unavailable for this YouTube video ({exc}). "
             "Please provide a transcript manually in the upload form."

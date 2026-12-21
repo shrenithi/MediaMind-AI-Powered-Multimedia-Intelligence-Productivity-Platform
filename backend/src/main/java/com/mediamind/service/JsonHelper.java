@@ -1,6 +1,7 @@
 package com.mediamind.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -45,5 +46,22 @@ public class JsonHelper {
         } catch (Exception e) {
             return Collections.emptyList();
         }
+    }
+
+    public String extractErrorDetail(String responseBody) {
+        if (responseBody == null || responseBody.isBlank()) {
+            return null;
+        }
+        try {
+            JsonNode node = objectMapper.readTree(responseBody);
+            if (node.hasNonNull("detail")) {
+                return node.get("detail").asText();
+            }
+            if (node.hasNonNull("message")) {
+                return node.get("message").asText();
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
     }
 }

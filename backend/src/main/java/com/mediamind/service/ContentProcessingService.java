@@ -11,6 +11,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -63,9 +65,10 @@ public class ContentProcessingService {
                         .orElseThrow(() -> new IllegalStateException("Uploaded file record missing"));
                 java.nio.file.Path absPath = storageService.resolvePath(uf.getStoragePath()).toAbsolutePath();
                 updateStage(contentId, jobId, ProcessingStatus.PROCESSING, 30, "Extracting audio & running Whisper transcription");
+                boolean isVideoFile = content.getSourceType() == SourceType.VIDEO || isVideoFilename(uf.getOriginalFilename());
                 transcriptResp = aiServiceClient.transcribeUpload(
                         absPath,
-                        content.getSourceType() == SourceType.VIDEO ? "VIDEO" : "AUDIO",
+                        isVideoFile ? "VIDEO" : "AUDIO",
                         null
                 );
             }
@@ -144,17 +147,18 @@ public class ContentProcessingService {
                 );
             });
         } catch (Exception ex) {
-            log.error("Processing failed for contentId={}: {}", contentId, ex.getMessage(), ex);
+            String readableError = formatProcessingError(ex);
+            log.error("Processing failed for contentId={}: {}", contentId, readableError, ex);
             transactionTemplate.executeWithoutResult(s -> {
                 contentRepository.findById(contentId).ifPresent(c -> {
                     c.setStatus(ProcessingStatus.FAILED);
-                    c.setErrorMessage(truncate(ex.getMessage(), 1500));
+                    c.setErrorMessage(truncate(readableError, 1500));
                     contentRepository.save(c);
                     notificationService.create(
                             c.getUser(),
                             NotificationType.PROCESSING_FAILED,
                             "Processing failed",
-                            "Processing failed for '" + c.getTitle() + "': " + truncate(ex.getMessage(), 200),
+                            "Processing failed for '" + c.getTitle() + "': " + truncate(readableError, 200),
                             "CONTENT",
                             c.getId()
                     );
@@ -162,7 +166,7 @@ public class ContentProcessingService {
                 jobRepository.findById(jobId).ifPresent(j -> {
                     j.setStatus(ProcessingStatus.FAILED);
                     j.setCurrentStage("Failed");
-                    j.setErrorMessage(truncate(ex.getMessage(), 1500));
+                    j.setErrorMessage(truncate(readableError, 1500));
                     j.setCompletedAt(Instant.now());
                     jobRepository.save(j);
                 });
@@ -398,6 +402,28 @@ public class ContentProcessingService {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    private boolean isVideoFilename(String filename) {
+        if (filename == null) return false;
+        String lower = filename.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".mp4") || lower.endsWith(".mov") || lower.endsWith(".webm");
+    }
+
+    private String formatProcessingError(Exception ex) {
+        if (ex instanceof RestClientResponseException rce) {
+            String detail = jsonHelper.extractErrorDetail(rce.getResponseBodyAsString());
+            if (detail != null && !detail.isBlank()) {
+                return detail;
+            }
+            if (rce.getStatusCode().value() == 502 || rce.getStatusCode().value() == 504) {
+                return "AI processing service timed out or was waking up. Please wait a moment and retry.";
+            }
+        }
+        if (ex instanceof ResourceAccessException) {
+            return "Unable to reach the AI processing service or the request timed out. Please retry in a moment.";
+        }
+        return ex.getMessage() != null ? ex.getMessage() : "Unexpected processing failure";
     }
 
     private String truncate(String s, int max) {
